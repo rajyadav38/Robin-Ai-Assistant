@@ -1,6 +1,9 @@
+import mysql.connector
 import os
 import certifi
-import mysql.connector
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 def get_db():
@@ -12,6 +15,8 @@ def get_db():
         port=int(os.getenv("DB_PORT", "3306")),
 
         connection_timeout=30,
+
+        use_pure=(os.name == "nt"),
 
         ssl_ca=certifi.where(),
         ssl_verify_cert=True,

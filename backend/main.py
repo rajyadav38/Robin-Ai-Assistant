@@ -6,7 +6,9 @@ import bcrypt
 import uuid
 from db import get_db
 origins = [
-    "https://robin-ai-assistant.vercel.app",  # your frontend URL
+    "https://robin-ai-assistant.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
 ]
 app = FastAPI()
 app.add_middleware(
