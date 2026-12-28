@@ -1,80 +1,829 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from core.ai import ai_response
-from fastapi.middleware.cors import CORSMiddleware
+import secrets
+
+from contextlib import contextmanager
+from hashlib import sha256
+
 import bcrypt
-import uuid
+import mysql.connector
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from pydantic import BaseModel, Field, field_validator
+
+from core.ai import ai_response
 from db import get_db
-origins = [
-    "https://robin-ai-assistant.vercel.app",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+
+
 app = FastAPI()
+
+
+# =========================================
+# CORS CONFIGURATION
+# =========================================
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+
+    allow_origins=[
+        "https://robin-ai-assistant.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+
+    allow_methods=[
+        "GET",
+        "POST",
+        "PATCH",
+        "DELETE",
+    ],
+
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+    ],
 )
 
 
+# =========================================
+# RESPONSE SECURITY
+# =========================================
+
+@app.middleware("http")
+async def private_responses(request: Request, call_next):
+
+    response = await call_next(request)
+
+    response.headers["Cache-Control"] = "private, no-store"
+
+    return response
+
+
+# =========================================
+# ERROR HANDLING
+# =========================================
+
+@app.exception_handler(HTTPException)
+async def request_error(request, exc):
+
+    return JSONResponse(
+        {"error": exc.detail},
+        status_code=exc.status_code,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+
+    return JSONResponse(
+        {"error": "Check the fields and try again."},
+        status_code=422,
+    )
+
+
+@app.exception_handler(mysql.connector.Error)
+async def database_error(request, exc):
+
+    return JSONResponse(
+        {
+            "error": (
+                "Robin couldn't access your saved data. "
+                "Please try again."
+            )
+        },
+        status_code=503,
+    )
+
+
+# =========================================
+# SESSION CONFIGURATION
+# =========================================
+
+# Session expires after 7 days
+
+LIFETIME = 7 * 24 * 60 * 60
+
+
+def token_from(request: Request):
+
+    scheme, _, token = request.headers.get(
+        "Authorization", ""
+    ).partition(" ")
+
+    if (
+        scheme.lower() != "bearer"
+        or not token
+        or len(token) > 128
+    ):
+
+        raise HTTPException(
+            401,
+            "Please sign in to continue."
+        )
+
+    return token
+
+
+def digest(token: str) -> bytes:
+
+    return sha256(token.encode()).digest()
+
+
+# =========================================
+# DATABASE CONNECTION
+# =========================================
+
+@contextmanager
+def database():
+
+    conn, cur = get_db()
+
+    try:
+
+        yield cur
+
+        conn.commit()
+
+    except Exception:
+
+        conn.rollback()
+
+        raise
+
+    finally:
+
+        cur.close()
+        conn.close()
+
+
+# =========================================
+# AUTHENTICATION VERIFICATION
+# =========================================
+
+@contextmanager
+def authenticated(request: Request):
+
+    token = token_from(request)
+
+    with database() as cur:
+
+        cur.execute(
+            """
+            SELECT u.id, u.username
+
+            FROM robin_sessions s
+
+            JOIN users u
+            ON u.id = s.user_id
+
+            WHERE s.token_hash = %s
+
+            AND s.expires_at > UTC_TIMESTAMP()
+            """,
+            (digest(token),),
+        )
+
+        user = cur.fetchone()
+
+        if not user:
+
+            raise HTTPException(
+                401,
+                "Your session ended. Please sign in again."
+            )
+
+        yield cur, user
+
+
+# =========================================
+# VERIFY CHAT OWNERSHIP
+# =========================================
+
+def owned_chat(cur, user_id, chat_id, *, lock=False):
+
+    cur.execute(
+        """
+        SELECT id, title
+
+        FROM robin_chats
+
+        WHERE id = %s AND user_id = %s
+        """
+        + (" FOR UPDATE" if lock else ""),
+
+        (chat_id, user_id),
+    )
+
+    chat = cur.fetchone()
+
+    if not chat:
+
+        raise HTTPException(
+            404,
+            "Conversation unavailable. Refresh your chats."
+        )
+
+    return chat
+
+
+# =========================================
+# GET PREVIOUS MESSAGES FOR AI MEMORY
+# =========================================
+
+def recent_turns(cur, chat_id):
+
+    cur.execute(
+        """
+        SELECT id, question, reply
+
+        FROM robin_turns
+
+        WHERE chat_id = %s
+
+        ORDER BY id DESC
+
+        LIMIT 10
+        """,
+        (chat_id,),
+    )
+
+    return list(reversed(cur.fetchall()))
+
+
+# =========================================
+# PREVENT CONFLICTING CHAT UPDATES
+# =========================================
+
+def check_version(expected, actual):
+
+    if expected != actual:
+
+        raise HTTPException(
+            409,
+            "This chat changed in another tab. Refresh before sending."
+        )
+
+
+# =========================================
+# SAVE CONVERSATION
+# =========================================
+
+def save_turn(request, message, reply):
+
+    with authenticated(request) as (cur, user):
+
+        # Create a new conversation
+
+        if message.chat_id is None:
+
+            title = " ".join(message.text.split())
+
+            if len(title) > 54:
+
+                title = title[:53].rstrip() + "…"
+
+            cur.execute(
+                """
+                INSERT INTO robin_chats
+                (user_id, title, updated_at)
+
+                VALUES (%s, %s, UTC_TIMESTAMP(6))
+                """,
+                (user["id"], title),
+            )
+
+            chat = {
+                "id": cur.lastrowid,
+                "title": title
+            }
+
+        # Continue an existing conversation
+
+        else:
+
+            chat = owned_chat(
+                cur,
+                user["id"],
+                message.chat_id,
+                lock=True,
+            )
+
+            cur.execute(
+                """
+                SELECT id
+
+                FROM robin_turns
+
+                WHERE chat_id = %s
+
+                ORDER BY id DESC
+
+                LIMIT 1
+
+                FOR UPDATE
+                """,
+                (chat["id"],),
+            )
+
+            latest = cur.fetchone()
+
+            check_version(
+                message.last_turn_id,
+                latest["id"] if latest else None,
+            )
+
+            cur.execute(
+                """
+                UPDATE robin_chats
+
+                SET updated_at = UTC_TIMESTAMP(6)
+
+                WHERE id = %s AND user_id = %s
+                """,
+                (chat["id"], user["id"]),
+            )
+
+        # Save question and answer
+
+        cur.execute(
+            """
+            INSERT INTO robin_turns
+            (chat_id, question, reply, created_at)
+
+            VALUES (%s, %s, %s, UTC_TIMESTAMP(6))
+            """,
+            (
+                chat["id"],
+                message.text,
+                reply,
+            ),
+        )
+
+        return {
+            "chat": chat,
+            "turn_id": cur.lastrowid,
+            "reply": reply,
+        }
+
+
+# =========================================
+# REQUEST MODELS
+# =========================================
+
+class Credentials(BaseModel):
+
+    email: str = Field(
+        min_length=3,
+        max_length=255
+    )
+
+    password: str = Field(
+        min_length=1,
+        max_length=72
+    )
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, value):
+
+        email = value.strip()
+
+        name, sep, host = email.partition("@")
+
+        if (
+            not name
+            or not sep
+            or not host
+            or "@" in host
+            or any(c.isspace() for c in email)
+        ):
+
+            raise ValueError("Invalid email")
+
+        return email
+
+    @field_validator("password")
+    @classmethod
+    def password_limit(cls, value):
+
+        if len(value.encode()) > 72:
+
+            raise ValueError(
+                "Password exceeds bcrypt limit"
+            )
+
+        return value
+
+
+class Signup(Credentials):
+
+    username: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
+class Title(BaseModel):
+
+    title: str = Field(
+        min_length=1,
+        max_length=100
+    )
+
+
 class Message(BaseModel):
-    text: str
+
+    text: str = Field(
+        min_length=1,
+        max_length=8000
+    )
+
+    chat_id: int | None = Field(
+        default=None,
+        gt=0,
+        le=4294967295,
+    )
+
+    last_turn_id: int | None = Field(
+        default=None,
+        gt=0,
+        le=4294967295,
+    )
+
+    utc_offset: int = Field(
+        default=0,
+        ge=-840,
+        le=840,
+    )
+
+
+# =========================================
+# HOME ROUTE
+# =========================================
 
 @app.get("/")
 def home():
-    return {"status": "Robin backend running"}
 
-@app.post("/chat")
-def chat(msg: Message):
-    reply = ai_response(msg.text)
-    return {"reply": reply}
+    return {
+        "status": "Robin backend running"
+    }
 
-@app.post("/signup")
-def signup(data: dict):
-    conn, cursor = get_db()
 
-    username = data.get("username")
-    email = data.get("email")
-    password = data.get("password")
+# =========================================
+# SIGNUP
+# =========================================
 
-    hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+@app.post("/signup", status_code=201)
+def signup(data: Signup):
 
-    sql = "INSERT INTO users (username,email,password) VALUES (%s,%s,%s)"
-    cursor.execute(sql, (username, email, hashed))
-    conn.commit()
+    if not data.username.strip() or len(data.password) < 6:
 
-    cursor.close()
-    conn.close()
+        raise HTTPException(
+            422,
+            "Enter a name and at least 6 password characters."
+        )
 
-    return {"message": "User created"}
+    hashed = bcrypt.hashpw(
+        data.password.encode(),
+        bcrypt.gensalt(),
+    ).decode()
 
+    try:
+
+        with database() as cur:
+
+            cur.execute(
+                """
+                INSERT INTO users
+                (username, email, password)
+
+                VALUES (%s, %s, %s)
+                """,
+                (
+                    data.username.strip(),
+                    data.email,
+                    hashed,
+                ),
+            )
+
+    except mysql.connector.IntegrityError as exc:
+
+        if exc.errno == 1062:
+
+            raise HTTPException(
+                409,
+                "Account already exists. Please log in."
+            ) from None
+
+        raise
+
+    return {
+        "message": "User created"
+    }
+
+
+# =========================================
+# LOGIN
+# =========================================
 
 @app.post("/login")
-def login(data: dict):
-    conn, cursor = get_db()
+def login(data: Credentials):
 
-    email = data.get("email")
-    password = data.get("password")
+    with database() as cur:
 
-    cursor.execute("SELECT * FROM users WHERE email=%s", [email])
-    user = cursor.fetchone()
+        cur.execute(
+            """
+            SELECT id, username, password
 
-    cursor.close()
-    conn.close()
+            FROM users
 
-    if not user:
-        return {"error": "User not found"}
+            WHERE email = %s
+            """,
+            (data.email,),
+        )
 
-    if bcrypt.checkpw(password.encode(), user["password"].encode()):
-        token = str(uuid.uuid4())
+        user = cur.fetchone()
+
+    if not user or not bcrypt.checkpw(
+        data.password.encode(),
+        user["password"].encode(),
+    ):
+
+        raise HTTPException(
+            401,
+            "Invalid email or password."
+        )
+
+    token = secrets.token_urlsafe(32)
+
+    with database() as cur:
+
+        cur.execute(
+            """
+            DELETE FROM robin_sessions
+
+            WHERE expires_at <= UTC_TIMESTAMP()
+            """
+        )
+
+        cur.execute(
+            """
+            INSERT INTO robin_sessions
+            (token_hash, user_id, expires_at)
+
+            VALUES (
+                %s,
+                %s,
+                TIMESTAMPADD(
+                    SECOND,
+                    %s,
+                    UTC_TIMESTAMP()
+                )
+            )
+            """,
+            (
+                digest(token),
+                user["id"],
+                LIFETIME,
+            ),
+        )
+
+    return {
+        "message": "Login success",
+        "username": user["username"],
+        "token": token,
+    }
+
+
+# =========================================
+# LOGOUT
+# =========================================
+
+@app.post("/logout")
+def logout(request: Request):
+
+    with database() as cur:
+
+        cur.execute(
+            """
+            DELETE FROM robin_sessions
+
+            WHERE token_hash = %s
+            """,
+            (digest(token_from(request)),),
+        )
+
+    return {
+        "message": "Logged out"
+    }
+
+
+# =========================================
+# GET ALL USER CONVERSATIONS
+# =========================================
+
+@app.get("/chats")
+def chats(request: Request):
+
+    with authenticated(request) as (cur, user):
+
+        cur.execute(
+            """
+            SELECT id, title
+
+            FROM robin_chats
+
+            WHERE user_id = %s
+
+            ORDER BY updated_at DESC, id DESC
+            """,
+            (user["id"],),
+        )
+
         return {
-            "message": "Login success",
-            "token": token,
-            "username": user["username"]
+            "user": user,
+            "chats": cur.fetchall(),
         }
 
-    return {"error": "Invalid password"}
 
+# =========================================
+# GET A PARTICULAR CONVERSATION
+# =========================================
+
+@app.get("/chats/{chat_id}")
+def read_chat(chat_id: int, request: Request):
+
+    with authenticated(request) as (cur, user):
+
+        chat = owned_chat(
+            cur,
+            user["id"],
+            chat_id,
+        )
+
+        cur.execute(
+            """
+            SELECT id, question, reply
+
+            FROM robin_turns
+
+            WHERE chat_id = %s
+
+            ORDER BY id
+            """,
+            (chat_id,),
+        )
+
+        return {
+            "chat": chat,
+            "turns": cur.fetchall(),
+        }
+
+
+# =========================================
+# RENAME CONVERSATION
+# =========================================
+
+@app.patch("/chats/{chat_id}")
+def rename_chat(
+    chat_id: int,
+    data: Title,
+    request: Request,
+):
+
+    title = data.title.strip()
+
+    if not title:
+
+        raise HTTPException(
+            422,
+            "Give this conversation a name."
+        )
+
+    with authenticated(request) as (cur, user):
+
+        owned_chat(
+            cur,
+            user["id"],
+            chat_id,
+            lock=True,
+        )
+
+        cur.execute(
+            """
+            UPDATE robin_chats
+
+            SET title = %s
+
+            WHERE id = %s AND user_id = %s
+            """,
+            (
+                title,
+                chat_id,
+                user["id"],
+            ),
+        )
+
+    return {
+        "id": chat_id,
+        "title": title,
+    }
+
+
+# =========================================
+# DELETE CONVERSATION
+# =========================================
+
+@app.delete("/chats/{chat_id}")
+def delete_chat(chat_id: int, request: Request):
+
+    with authenticated(request) as (cur, user):
+
+        cur.execute(
+            """
+            DELETE FROM robin_chats
+
+            WHERE id = %s AND user_id = %s
+            """,
+            (
+                chat_id,
+                user["id"],
+            ),
+        )
+
+        if not cur.rowcount:
+
+            raise HTTPException(
+                404,
+                "Conversation unavailable. Refresh your chats."
+            )
+
+    return {
+        "id": chat_id
+    }
+
+
+# =========================================
+# AI CHAT ENDPOINT
+# =========================================
+
+@app.post("/chat")
+def send_message(message: Message, request: Request):
+
+    message.text = message.text.strip()
+
+    if not message.text:
+
+        raise HTTPException(
+            422,
+            "Type a message first."
+        )
+
+    with authenticated(request) as (cur, user):
+
+        turns = []
+
+        if message.chat_id is not None:
+
+            owned_chat(
+                cur,
+                user["id"],
+                message.chat_id,
+            )
+
+            turns = recent_turns(
+                cur,
+                message.chat_id,
+            )
+
+        check_version(
+            message.last_turn_id,
+            turns[-1]["id"] if turns else None,
+        )
+
+    # Generate AI response after releasing MySQL connection
+
+    try:
+
+        reply = ai_response(
+            message.text,
+            turns,
+            message.utc_offset,
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            502,
+            "Robin couldn't answer. Your message wasn't saved."
+        ) from None
+
+    # Save the completed conversation
+
+    return save_turn(
+        request,
+        message,
+        reply,
+    )
