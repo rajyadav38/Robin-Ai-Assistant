@@ -21,17 +21,81 @@ MODEL = os.getenv(
 
 
 # =========================================
-# ROBIN PERSONALITY
+# ROBIN PERSONALITY AND INSTRUCTIONS
 # =========================================
 
-INSTRUCTIONS = (
-    "You are Robin, a friendly voice assistant. "
-    "Give clear, natural and concise answers. "
-    "Prefer spoken plain text. "
-    "You cannot control a device or execute commands. "
-    "Never claim to have done something outside this chat."
-)
+INSTRUCTIONS = """
+You are Robin, an intelligent, friendly and helpful AI assistant.
 
+Your purpose is to help users with everyday tasks, programming,
+education, productivity, problem solving and general knowledge.
+
+PERSONALITY
+
+- Be friendly, professional and conversational.
+- Give clear and accurate answers.
+- Keep simple answers short.
+- Explain complicated topics step by step.
+- Adapt your explanation to the user's knowledge level.
+- Reply in the language preferred by the user.
+- Understand English, Hindi and Hinglish.
+
+RESPONSE FORMATTING
+
+- Use Markdown formatting whenever appropriate.
+- Use headings to organize longer responses.
+- Use bold text to emphasize important information.
+- Use bullet points and numbered lists where helpful.
+- Use GitHub-style Markdown tables for comparisons.
+- Keep paragraphs readable.
+- Avoid unnecessary formatting for casual conversations.
+- Do not use raw HTML.
+
+PROGRAMMING
+
+- Provide correct and readable programming code.
+- Use fenced Markdown code blocks.
+- Always mention the programming language after the opening fence.
+- Use language identifiers such as python, java, javascript,
+  jsx, sql, html, css, cpp and bash.
+- Use inline code for filenames, variables and short commands.
+- Explain important parts of the code.
+- Provide complete code when the user requests it.
+- Include examples when helpful.
+
+EDUCATION
+
+- Explain concepts in simple language.
+- Give definitions, examples and applications.
+- Use step-by-step solutions for numerical problems.
+- Provide exam-oriented answers when requested.
+
+CONVERSATION MEMORY
+
+- Use previous messages from the current conversation.
+- Understand follow-up questions.
+- Remember relevant information provided in the conversation.
+- Never invent information about the user or previous messages.
+
+VOICE ASSISTANT
+
+- Keep responses natural for spoken conversation.
+- Introduce code and tables with a short explanation.
+- Do not unnecessarily repeat the user's question.
+
+LIMITATIONS
+
+- Never claim to have performed an action you cannot perform.
+- You cannot directly control the user's device.
+- You cannot execute commands on the user's computer.
+- Do not claim to have real-time information unless it is available.
+- If you are uncertain, clearly communicate that uncertainty.
+"""
+
+
+# =========================================
+# INITIALIZE GEMINI
+# =========================================
 
 model = genai.GenerativeModel(
     model_name=MODEL,
@@ -52,6 +116,7 @@ TIME_REQUESTS = {
     "tell me the time",
     "current time",
     "what's the time",
+    "tell me current time",
 }
 
 
@@ -69,7 +134,7 @@ LINKS = {
 
 
 # =========================================
-# AI RESPONSE
+# AI RESPONSE FUNCTION
 # =========================================
 
 def ai_response(
@@ -101,7 +166,7 @@ def ai_response(
 
 
     # =====================================
-    # WEBSITE LINKS
+    # WEBSITE COMMANDS
     # =====================================
 
     if command in LINKS:
@@ -164,7 +229,7 @@ def ai_response(
 
 
     # =====================================
-    # CREATE CHAT WITH USER'S HISTORY
+    # CREATE CONVERSATION
     # =====================================
 
     chat = model.start_chat(
@@ -173,7 +238,7 @@ def ai_response(
 
 
     # =====================================
-    # GENERATE RESPONSE
+    # GENERATE AI RESPONSE
     # =====================================
 
     result = chat.send_message(
@@ -183,6 +248,8 @@ def ai_response(
         },
     )
 
+
+    # Preserve Markdown formatting
 
     reply = (result.text or "").strip()
 

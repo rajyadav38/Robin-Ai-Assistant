@@ -1,0 +1,621 @@
+/* =========================================
+   ROBIN AI RESPONSE LAYOUT
+========================================= */
+
+.message-row.bot .message-content {
+  flex: 1;
+  min-width: 0;
+  max-width: calc(100% - 51px);
+}
+
+.robin-reply {
+  width: 100%;
+  min-width: 0;
+
+  color: #e4e4ef;
+
+  font-size: 15px;
+  line-height: 1.85;
+
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* =========================================
+   PARAGRAPHS
+========================================= */
+
+.robin-reply p {
+  margin: 0 0 14px;
+}
+
+.robin-reply > :first-child {
+  margin-top: 0;
+}
+
+.robin-reply > :last-child {
+  margin-bottom: 0;
+}
+
+/* =========================================
+   HEADINGS
+========================================= */
+
+.robin-reply h1,
+.robin-reply h2,
+.robin-reply h3,
+.robin-reply h4,
+.robin-reply h5,
+.robin-reply h6 {
+  color: #f5f4ff;
+
+  font-weight: 650;
+  line-height: 1.4;
+
+  margin-top: 25px;
+  margin-bottom: 12px;
+
+  letter-spacing: -0.4px;
+}
+
+.robin-reply h1 {
+  font-size: 26px;
+}
+
+.robin-reply h2 {
+  font-size: 22px;
+}
+
+.robin-reply h3 {
+  font-size: 19px;
+}
+
+.robin-reply h4 {
+  font-size: 17px;
+}
+
+.robin-reply h5,
+.robin-reply h6 {
+  font-size: 15px;
+}
+
+/* =========================================
+   BOLD AND ITALIC
+========================================= */
+
+.robin-reply strong {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.robin-reply em {
+  color: #d0c9ff;
+}
+
+.robin-reply del {
+  color: #9293a9;
+}
+
+/* =========================================
+   LISTS
+========================================= */
+
+.robin-reply ul,
+.robin-reply ol {
+  padding-left: 25px;
+
+  margin-top: 10px;
+  margin-bottom: 18px;
+}
+
+.robin-reply li {
+  margin-bottom: 7px;
+  padding-left: 4px;
+}
+
+.robin-reply li::marker {
+  color: #ac9dff;
+}
+
+.robin-reply li p {
+  margin-bottom: 5px;
+}
+
+.robin-reply li ul,
+.robin-reply li ol {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+/* =========================================
+   LINKS
+========================================= */
+
+.robin-reply a {
+  color: #b4a7ff;
+
+  text-decoration: underline;
+  text-underline-offset: 4px;
+
+  transition: color 0.2s ease;
+}
+
+.robin-reply a:hover {
+  color: #ded8ff;
+}
+
+/* =========================================
+   HORIZONTAL DIVIDER
+========================================= */
+
+.robin-reply hr {
+  border: none;
+
+  height: 1px;
+
+  background: #2b2c3b;
+
+  margin: 25px 0;
+}
+
+/* =========================================
+   BLOCKQUOTES
+========================================= */
+
+.robin-reply blockquote {
+  border-left: 3px solid #a394ff;
+
+  padding: 14px 18px;
+
+  margin: 18px 0;
+
+  color: #d0c9ef;
+
+  background: rgba(163, 148, 255, 0.07);
+
+  border-radius: 0 10px 10px 0;
+}
+
+.robin-reply blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* =========================================
+   INLINE CODE
+========================================= */
+
+.robin-reply :not(pre) > code {
+  background: #232036;
+
+  color: #c5baff;
+
+  border: 1px solid #393252;
+
+  padding: 3px 7px;
+
+  border-radius: 6px;
+
+  font-size: 13px;
+
+  font-family: "Cascadia Code", "Consolas", monospace;
+
+  overflow-wrap: anywhere;
+}
+
+/* =========================================
+   PROGRAMMING CODE BLOCK
+========================================= */
+
+.robin-code {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+
+  margin: 18px 0;
+
+  background: #0d1117;
+
+  border: 1px solid #303342;
+
+  border-radius: 15px;
+
+  overflow: hidden;
+}
+
+/* =========================================
+   CODE HEADER
+========================================= */
+
+.robin-code-header {
+  display: flex;
+
+  align-items: center;
+
+  justify-content: space-between;
+
+  gap: 12px;
+
+  padding: 13px 17px;
+
+  background: #171924;
+
+  border-bottom: 1px solid #2b2d39;
+}
+
+.robin-code-header > span {
+  font-size: 12px;
+
+  font-weight: 600;
+
+  color: #b5b8ce;
+
+  letter-spacing: 0.4px;
+
+  text-transform: lowercase;
+
+  font-family: "Cascadia Code", "Consolas", monospace;
+}
+
+/* =========================================
+   COPY CODE BUTTON
+========================================= */
+
+.robin-code-header .copy-btn {
+  display: flex;
+
+  align-items: center;
+
+  gap: 7px;
+
+  margin: 0;
+
+  padding: 6px 10px;
+
+  font-size: 12px;
+
+  color: #b4b6c8;
+
+  background: transparent;
+
+  border-radius: 7px;
+
+  white-space: nowrap;
+
+  transition: all 0.2s ease;
+}
+
+.robin-code-header .copy-btn:hover {
+  background: #2b2d3d;
+
+  color: #ffffff;
+}
+
+/* =========================================
+   CODE CONTENT
+========================================= */
+
+.robin-code pre {
+  margin: 0;
+
+  padding: 20px;
+
+  max-width: 100%;
+
+  overflow-x: auto;
+
+  background: #0d1117;
+
+  white-space: pre;
+
+  tab-size: 4;
+
+  text-align: left;
+}
+
+.robin-code pre code,
+.robin-code pre code.hljs {
+  display: block;
+
+  width: max-content;
+
+  min-width: 100%;
+
+  margin: 0;
+
+  padding: 0;
+
+  border: none;
+
+  font-size: 14px;
+
+  line-height: 1.7;
+
+  background: transparent;
+
+  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+
+  white-space: pre;
+
+  overflow: visible;
+
+  overflow-wrap: normal;
+
+  word-break: normal;
+}
+
+/* =========================================
+   CODE SCROLLBAR
+========================================= */
+
+.robin-code pre::-webkit-scrollbar {
+  height: 7px;
+}
+
+.robin-code pre::-webkit-scrollbar-track {
+  background: #0d1117;
+}
+
+.robin-code pre::-webkit-scrollbar-thumb {
+  background: #36394c;
+
+  border-radius: 20px;
+}
+
+.robin-code pre::-webkit-scrollbar-thumb:hover {
+  background: #505570;
+}
+
+/* =========================================
+   TABLE CONTAINER
+========================================= */
+
+.robin-table {
+  width: 100%;
+
+  max-width: 100%;
+
+  overflow-x: auto;
+
+  margin: 20px 0;
+
+  border: 1px solid #303243;
+
+  border-radius: 13px;
+
+  background: #11121b;
+}
+
+/* =========================================
+   TABLE
+========================================= */
+
+.robin-table table {
+  width: 100%;
+
+  border-collapse: collapse;
+
+  font-size: 14px;
+
+  text-align: left;
+}
+
+/* =========================================
+   TABLE HEADER
+========================================= */
+
+.robin-table thead {
+  background: #1c1d2b;
+}
+
+.robin-table th {
+  padding: 15px 18px;
+
+  color: #e8e5ff;
+
+  font-weight: 600;
+
+  border-bottom: 1px solid #323447;
+
+  white-space: nowrap;
+}
+
+/* =========================================
+   TABLE CELLS
+========================================= */
+
+.robin-table td {
+  padding: 14px 18px;
+
+  color: #cbccdc;
+
+  border-bottom: 1px solid #262837;
+
+  line-height: 1.6;
+
+  vertical-align: top;
+
+  min-width: 110px;
+}
+
+.robin-table th:not(:last-child),
+.robin-table td:not(:last-child) {
+  border-right: 1px solid #292b3a;
+}
+
+.robin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.robin-table tbody tr {
+  transition: background 0.2s ease;
+}
+
+.robin-table tbody tr:hover {
+  background: #191b28;
+}
+
+/* =========================================
+   TABLE SCROLLBAR
+========================================= */
+
+.robin-table::-webkit-scrollbar {
+  height: 6px;
+}
+
+.robin-table::-webkit-scrollbar-thumb {
+  background: #3a3c50;
+
+  border-radius: 20px;
+}
+
+/* =========================================
+   CHECKBOX AND TASK LISTS
+========================================= */
+
+.robin-reply input[type="checkbox"] {
+  accent-color: #a394ff;
+
+  margin-right: 8px;
+}
+
+.robin-reply .task-list-item {
+  list-style: none;
+}
+
+/* =========================================
+   COPY ENTIRE REPLY BUTTON
+========================================= */
+
+.message-row.bot .message-content > .copy-btn {
+  display: inline-flex;
+
+  align-items: center;
+
+  gap: 7px;
+
+  margin-top: 10px;
+
+  padding: 6px 9px;
+
+  color: #9295ae;
+
+  font-size: 12px;
+
+  border-radius: 7px;
+
+  transition: all 0.2s ease;
+}
+
+.message-row.bot .message-content > .copy-btn:hover {
+  background: #1d1e2b;
+
+  color: #d7d2ff;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 850px) {
+  .message-row.bot {
+    gap: 10px;
+  }
+
+  .message-row.bot .message-content {
+    max-width: calc(100% - 47px);
+  }
+
+  .robin-reply {
+    font-size: 14px;
+
+    line-height: 1.75;
+  }
+
+  .robin-reply h1 {
+    font-size: 22px;
+  }
+
+  .robin-reply h2 {
+    font-size: 20px;
+  }
+
+  .robin-reply h3 {
+    font-size: 17px;
+  }
+
+  .robin-reply h4 {
+    font-size: 15px;
+  }
+
+  .robin-reply ul,
+  .robin-reply ol {
+    padding-left: 20px;
+  }
+
+  .robin-code {
+    border-radius: 12px;
+  }
+
+  .robin-code-header {
+    padding: 10px 12px;
+  }
+
+  .robin-code-header > span {
+    font-size: 11px;
+  }
+
+  .robin-code-header .copy-btn {
+    font-size: 11px;
+
+    padding: 5px 7px;
+  }
+
+  .robin-code pre {
+    padding: 15px;
+  }
+
+  .robin-code pre code,
+  .robin-code pre code.hljs {
+    font-size: 12px;
+  }
+
+  .robin-table table {
+    font-size: 13px;
+  }
+
+  .robin-table th,
+  .robin-table td {
+    padding: 12px;
+  }
+
+  .robin-reply blockquote {
+    padding: 12px 14px;
+  }
+}
+
+/* =========================================
+   SMALL MOBILE DEVICES
+========================================= */
+
+@media (max-width: 480px) {
+  .robin-reply {
+    font-size: 14px;
+  }
+
+  .robin-code pre {
+    padding: 12px;
+  }
+
+  .robin-code pre code,
+  .robin-code pre code.hljs {
+    font-size: 12px;
+  }
+
+  .robin-reply :not(pre) > code {
+    font-size: 12px;
+  }
+
+  .robin-table td {
+    min-width: 100px;
+  }
+}

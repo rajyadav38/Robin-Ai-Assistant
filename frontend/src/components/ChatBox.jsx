@@ -1,35 +1,183 @@
-import { useState, useRef, useEffect } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+
+import ReactMarkdown from "react-markdown";
+
+import remarkGfm from "remark-gfm";
+
+import rehypeHighlight from "rehype-highlight";
+
+import "highlight.js/styles/github-dark.css";
+
+import "./RobinReply.css";
 
 import {
-  Mic,
-  ArrowUp,
-  Square,
   AudioLines,
-  Lightbulb,
+  ArrowUp,
   CalendarDays,
-  PenLine,
-  Copy,
   Check,
+  Copy,
+  Lightbulb,
   LoaderCircle,
+  Mic,
+  PenLine,
+  Square,
 } from "lucide-react";
 
 // =========================================
 // WEBSITE SHORTCUTS
 // =========================================
 
-const shortcuts = {
-  "https://open.spotify.com/": "Open Spotify",
-  "https://www.youtube.com/": "Open YouTube",
-  "https://web.whatsapp.com/": "Open WhatsApp",
-  "https://www.google.com/": "Open Google",
-};
+const shortcuts = new Map([
+  ["https://open.spotify.com/", "Open Spotify"],
+  ["https://www.youtube.com/", "Open YouTube"],
+  ["https://web.whatsapp.com/", "Open WhatsApp"],
+  ["https://www.google.com/", "Open Google"],
+]);
 
-function shortcut(message) {
-  return Object.hasOwn(shortcuts, message) ? shortcuts[message] : null;
+// =========================================
+// SUGGESTION CARDS
+// =========================================
+
+const suggestions = [
+  [Lightbulb, "Brainstorm ideas", "Help me brainstorm ideas for "],
+  [CalendarDays, "Plan my day", "Help me plan my day. I need to "],
+  [PenLine, "Write an email", "Write an email about "],
+];
+
+// =========================================
+// COPY BUTTON COMPONENT
+// =========================================
+
+function CopyButton({ label, getText }) {
+  const [status, setStatus] = useState("");
+
+  const timer = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(timer.current);
+    };
+  }, []);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(getText());
+
+      setStatus("Copied");
+    } catch {
+      setStatus("Select and copy manually");
+    }
+
+    clearTimeout(timer.current);
+
+    timer.current = setTimeout(() => {
+      setStatus("");
+    }, 2200);
+  }
+
+  return (
+    <button
+      type="button"
+      className="copy-btn"
+      onClick={copy}
+      aria-live="polite"
+    >
+      {status === "Copied" ? <Check size={15} /> : <Copy size={15} />}
+
+      {status || label}
+    </button>
+  );
 }
 
 // =========================================
-// CHAT COMPONENT
+// CODE BLOCK COMPONENT
+// =========================================
+
+function CodeBlock({ node, children }) {
+  const pre = useRef(null);
+
+  const classes = node.children[0]?.properties?.className || [];
+
+  const classText = Array.isArray(classes)
+    ? classes.join(" ")
+    : String(classes);
+
+  const language = classText.match(/language-([^\s]+)/)?.[1] || "code";
+
+  return (
+    <div className="robin-code">
+      {/* Code Header */}
+
+      <div className="robin-code-header">
+        <span>{language}</span>
+
+        <CopyButton
+          label="Copy code"
+          getText={() => pre.current.textContent.replace(/\n$/, "")}
+        />
+      </div>
+
+      {/* Highlighted Code */}
+
+      <pre ref={pre} tabIndex={0}>
+        {children}
+      </pre>
+    </div>
+  );
+}
+
+// =========================================
+// MARKDOWN COMPONENT CONFIGURATION
+// =========================================
+
+const components = {
+  pre: CodeBlock,
+
+  table: ({ children }) => (
+    <div className="robin-table" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  ),
+
+  a: ({ href, children }) =>
+    /^https?:\/\//i.test(href || "") ? (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    ) : (
+      <span>{children}</span>
+    ),
+
+  img: ({ alt }) => <span>{alt || ""}</span>,
+};
+
+// =========================================
+// FORMATTED AI RESPONSE
+// =========================================
+
+const Reply = memo(function Reply({ text }) {
+  return (
+    <div className="robin-reply">
+      {shortcuts.has(text) ? (
+        <a href={text} target="_blank" rel="noopener noreferrer">
+          {shortcuts.get(text)} ↗
+        </a>
+      ) : (
+        <ReactMarkdown
+          skipHtml
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeHighlight]}
+          components={components}
+        >
+          {text}
+        </ReactMarkdown>
+      )}
+    </div>
+  );
+});
+
+// =========================================
+// MAIN CHAT COMPONENT
 // =========================================
 
 export default function ChatBox({
@@ -43,18 +191,18 @@ export default function ChatBox({
   setBusy,
 }) {
   // =========================================
-  // LOAD PREVIOUS MESSAGES
+  // LOAD PREVIOUS CONVERSATIONS
   // =========================================
 
   const [messages, setMessages] = useState(() =>
     initialTurns.flatMap((turn) => [
       {
-        text: turn.question,
         sender: "user",
+        text: turn.question,
       },
       {
-        text: turn.reply,
         sender: "bot",
+        text: turn.reply,
       },
     ]),
   );
@@ -69,9 +217,7 @@ export default function ChatBox({
 
   const [listening, setListening] = useState(false);
 
-  const [copied, setCopied] = useState(null);
-
-  const [micError, setMicError] = useState("");
+  const [error, setError] = useState("");
 
   // =========================================
   // REFERENCES
@@ -79,38 +225,22 @@ export default function ChatBox({
 
   const lastTurn = useRef(initialTurns.at(-1)?.id ?? null);
 
-  const mounted = useRef(false);
-
-  const bottomRef = useRef(null);
-
   const inputRef = useRef(null);
 
-  const recognitionRef = useRef(null);
+  const bottom = useRef(null);
 
-  const voiceRef = useRef(voiceEnabled);
+  const latest = useRef(null);
 
-  const busyRef = useRef(false);
+  const mic = useRef(null);
 
-  // =========================================
-  // UPDATE VOICE STATE
-  // =========================================
+  const mounted = useRef(false);
 
-  useEffect(() => {
-    voiceRef.current = voiceEnabled;
-  }, [voiceEnabled]);
+  const sending = useRef(false);
+
+  const speakNext = useRef(false);
 
   // =========================================
-  // AUTO SCROLL
-  // =========================================
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages, typing]);
-
-  // =========================================
-  // CLEANUP
+  // INITIALIZATION AND CLEANUP
   // =========================================
 
   useEffect(() => {
@@ -119,96 +249,116 @@ export default function ChatBox({
     return () => {
       mounted.current = false;
 
-      recognitionRef.current?.abort();
+      mic.current?.abort();
 
       window.speechSynthesis?.cancel();
     };
   }, []);
 
   // =========================================
-  // TEXT TO SPEECH
+  // AUTO SCROLL
   // =========================================
 
-  function speak(text) {
-    if (!voiceRef.current || !window.speechSynthesis) {
+  useEffect(() => {
+    bottom.current?.scrollIntoView({
+      behavior: "smooth",
+    });
+  }, [messages, typing]);
+
+  // =========================================
+  // SMART TEXT TO SPEECH
+  // =========================================
+
+  useEffect(() => {
+    if (!speakNext.current) return;
+
+    speakNext.current = false;
+
+    if (!voiceEnabled || !window.speechSynthesis || !latest.current) {
       return;
     }
 
+    const content = latest.current.cloneNode(true);
+
+    // Remove code blocks and tables from speech
+
+    content.querySelectorAll(".robin-code, .robin-table").forEach((element) => {
+      element.remove();
+    });
+
+    // Add spaces between formatted sections
+
+    content
+      .querySelectorAll("p, h1, h2, h3, h4, li, blockquote")
+      .forEach((element) => {
+        element.append(" ");
+      });
+
+    content.querySelectorAll("br").forEach((element) => {
+      element.replaceWith(" ");
+    });
+
+    const spoken = content.textContent.replace(/\s+/g, " ").trim();
+
+    const voice = new SpeechSynthesisUtterance(
+      spoken || "Your answer is on screen.",
+    );
+
+    voice.lang = "en-US";
+
+    voice.rate = 1;
+
+    voice.pitch = 1;
+
     window.speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
-
-    utterance.rate = 1;
-
-    utterance.pitch = 1;
-
-    utterance.lang = "en-US";
-
-    window.speechSynthesis.speak(utterance);
-  }
-
-  // =========================================
-  // COPY MESSAGE
-  // =========================================
-
-  async function copyMessage(text, index) {
-    try {
-      await navigator.clipboard.writeText(text);
-
-      setCopied(index);
-
-      setTimeout(() => {
-        setCopied(null);
-      }, 2000);
-    } catch {
-      setMicError("Unable to copy. Please select the text manually.");
-    }
-  }
+    window.speechSynthesis.speak(voice);
+  }, [messages, voiceEnabled]);
 
   // =========================================
   // SEND MESSAGE
   // =========================================
 
-  async function sendMessage(text = input) {
-    const message = text.trim();
+  async function sendMessage(value = input) {
+    const text = value.trim();
 
-    if (!mounted.current || !message || busyRef.current || busy) {
+    if (!mounted.current || busy || sending.current || !text) {
       return;
     }
 
-    if (Array.from(message).length > 8000) {
-      setMicError("Please keep your message under 8,001 characters.");
+    if (Array.from(text).length > 8000) {
+      setError("Use 8,000 characters or fewer.");
 
       return;
     }
 
-    busyRef.current = true;
+    sending.current = true;
 
     setBusy(true);
 
     setTyping(true);
 
-    setInput("");
+    setError("");
 
-    setMicError("");
+    setInput("");
 
     window.speechSynthesis?.cancel();
 
-    // Display user message immediately
+    // Display user message
 
-    setMessages((previous) => [
-      ...previous,
+    setMessages((list) => [
+      ...list,
       {
-        text: message,
         sender: "user",
+        text,
       },
     ]);
 
     try {
-      // Send message to backend
+      // Send request to FastAPI
 
       const result = await request("/chat", "POST", {
-        text: message,
+        text,
 
         chat_id: chatId,
 
@@ -219,7 +369,7 @@ export default function ChatBox({
 
       if (!mounted.current) return;
 
-      // Update last saved message
+      // Update conversation memory
 
       lastTurn.current = result.turn_id;
 
@@ -227,37 +377,33 @@ export default function ChatBox({
 
       onReply(result.chat);
 
+      // Enable speech for the new response
+
+      speakNext.current = true;
+
       // Display Robin's response
 
-      setMessages((previous) => [
-        ...previous,
+      setMessages((list) => [
+        ...list,
         {
-          text: result.reply,
           sender: "bot",
+          text: result.reply,
         },
       ]);
-
-      // Speak response
-
-      try {
-        speak(shortcut(result.reply) || result.reply);
-      } catch {
-        setMicError("The reply is saved. Voice playback is unavailable.");
-      }
     } catch (err) {
       if (!mounted.current) return;
 
-      // Remove unsuccessful message
+      // Remove failed message
 
-      setMessages((previous) => previous.slice(0, -1));
+      setMessages((list) => list.slice(0, -1));
 
-      // Restore the user's input
+      // Restore input
 
-      setInput((draft) => draft || message);
+      setInput(text);
 
-      setMicError(err.message);
+      setError(err.message);
     } finally {
-      busyRef.current = false;
+      sending.current = false;
 
       if (mounted.current) {
         setBusy(false);
@@ -271,41 +417,37 @@ export default function ChatBox({
   // VOICE RECOGNITION
   // =========================================
 
-  function startListening() {
-    setMicError("");
+  function toggleMic() {
+    setError("");
 
     if (listening) {
-      recognitionRef.current?.abort();
+      mic.current?.abort();
 
       setListening(false);
 
       return;
     }
 
-    const SpeechRecognition =
+    const Recognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
-    if (!SpeechRecognition) {
-      setMicError("Voice recognition is unavailable in this browser.");
+    if (!Recognition) {
+      setError("Voice recognition is unavailable in this browser.");
 
       return;
     }
 
     window.speechSynthesis?.cancel();
 
-    const recognition = new SpeechRecognition();
+    const recognition = new Recognition();
 
-    recognitionRef.current = recognition;
+    mic.current = recognition;
 
     recognition.lang = "en-IN";
 
     recognition.continuous = false;
 
     recognition.interimResults = false;
-
-    recognition.onstart = () => {
-      setListening(true);
-    };
 
     recognition.onresult = (event) => {
       const transcript = event.results[0][0].transcript;
@@ -315,6 +457,10 @@ export default function ChatBox({
       sendMessage(transcript);
     };
 
+    recognition.onend = () => {
+      setListening(false);
+    };
+
     recognition.onerror = (event) => {
       setListening(false);
 
@@ -322,50 +468,26 @@ export default function ChatBox({
         return;
       }
 
-      setMicError(
+      setError(
         event.error === "not-allowed"
           ? "Please allow microphone access."
           : "I couldn't hear you. Please try again.",
       );
     };
 
-    recognition.onend = () => {
-      setListening(false);
-    };
-
     try {
       recognition.start();
+
+      setListening(true);
     } catch {
       setListening(false);
 
-      setMicError("Unable to start the microphone.");
+      setError("Unable to start the microphone.");
     }
   }
 
   // =========================================
-  // SUGGESTION CARDS
-  // =========================================
-
-  const suggestions = [
-    {
-      icon: Lightbulb,
-      title: "Brainstorm ideas",
-      prompt: "Help me brainstorm ideas for ",
-    },
-    {
-      icon: CalendarDays,
-      title: "Plan my day",
-      prompt: "Help me plan my day. I need to ",
-    },
-    {
-      icon: PenLine,
-      title: "Write an email",
-      prompt: "Write an email about ",
-    },
-  ];
-
-  // =========================================
-  // CHAT UI
+  // CHAT USER INTERFACE
   // =========================================
 
   return (
@@ -373,16 +495,18 @@ export default function ChatBox({
       <div className="chat-messages">
         {/* Welcome Screen */}
 
-        {messages.length === 0 && (
+        {!messages.length && (
           <div className="welcome-screen">
             <div
-              className={`ai-orb chat-orb ${listening ? "orb-listening" : ""}`}
+              className={
+                "ai-orb chat-orb " + (listening ? "orb-listening" : "")
+              }
             >
-              <div className="orb-ring ring-one"></div>
+              <div className="orb-ring ring-one" />
 
-              <div className="orb-ring ring-two"></div>
+              <div className="orb-ring ring-two" />
 
-              <div className="orb-ring ring-three"></div>
+              <div className="orb-ring ring-three" />
 
               <AudioLines size={54} className="orb-icon" />
             </div>
@@ -393,25 +517,25 @@ export default function ChatBox({
 
             <p>What can I help you with today?</p>
 
-            {/* Suggestions */}
+            {/* Suggestion Cards */}
 
             <div className="suggestions">
               {suggestions.map((item) => {
-                const Icon = item.icon;
+                const [Icon, title, prompt] = item;
 
                 return (
                   <button
-                    key={item.title}
                     className="suggestion-card"
+                    key={title}
                     onClick={() => {
-                      setInput(item.prompt);
+                      setInput(prompt);
 
                       inputRef.current?.focus();
                     }}
                   >
                     <Icon size={20} />
 
-                    {item.title}
+                    {title}
                   </button>
                 );
               })}
@@ -423,7 +547,7 @@ export default function ChatBox({
 
         <div className="messages-inner">
           {messages.map((msg, index) => (
-            <div key={index} className={`message-row ${msg.sender}`}>
+            <div className={"message-row " + msg.sender} key={index}>
               {/* Robin Avatar */}
 
               {msg.sender === "bot" && (
@@ -435,45 +559,23 @@ export default function ChatBox({
               {/* Message Content */}
 
               <div className="message-content">
-                <div className="message-bubble">
-                  {msg.sender === "bot" && shortcut(msg.text) ? (
-                    <a
-                      href={msg.text}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        color: "var(--primary)",
-                      }}
-                    >
-                      {shortcut(msg.text)} ↗
-                    </a>
-                  ) : (
-                    msg.text
-                  )}
+                <div
+                  className="message-bubble"
+                  ref={index === messages.length - 1 ? latest : null}
+                >
+                  {msg.sender === "bot" ? <Reply text={msg.text} /> : msg.text}
                 </div>
 
-                {/* Copy Button */}
+                {/* Copy Entire AI Response */}
 
                 {msg.sender === "bot" && (
-                  <button
-                    className="copy-btn"
-                    onClick={() => copyMessage(msg.text, index)}
-                    aria-label="Copy message"
-                  >
-                    {copied === index ? (
-                      <Check size={16} />
-                    ) : (
-                      <Copy size={16} />
-                    )}
-
-                    {copied === index ? "Copied" : "Copy"}
-                  </button>
+                  <CopyButton label="Copy reply" getText={() => msg.text} />
                 )}
               </div>
             </div>
           ))}
 
-          {/* AI Typing Animation */}
+          {/* Robin Thinking Animation */}
 
           {typing && (
             <div className="message-row bot">
@@ -482,31 +584,31 @@ export default function ChatBox({
               </div>
 
               <div className="typing-indicator" role="status">
-                <span></span>
-                <span></span>
-                <span></span>
+                <span />
+                <span />
+                <span />
                 Robin is thinking...
               </div>
             </div>
           )}
 
-          <div ref={bottomRef}></div>
+          <div ref={bottom} />
         </div>
       </div>
 
       {/* Chat Input Section */}
 
       <div className="chat-input-section">
-        {micError && (
+        {error && (
           <p className="mic-error" role="alert">
-            {micError}
+            {error}
           </p>
         )}
 
         <form
-          className={`chat-input-area ${listening ? "listening-input" : ""}`}
-          onSubmit={(e) => {
-            e.preventDefault();
+          className={"chat-input-area " + (listening ? "listening-input" : "")}
+          onSubmit={(event) => {
+            event.preventDefault();
 
             sendMessage();
           }}
@@ -518,21 +620,21 @@ export default function ChatBox({
             className="chat-input"
             placeholder={listening ? "Listening..." : "Ask Robin anything..."}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(event) => setInput(event.target.value)}
             readOnly={listening || busy}
             aria-label="Message Robin"
           />
 
-          {/* Microphone */}
+          {/* Microphone Button */}
 
           <button
             type="button"
-            className={`mic-btn ${listening ? "listening" : ""}`}
-            onClick={startListening}
+            className={"mic-btn " + (listening ? "listening" : "")}
+            onClick={toggleMic}
             disabled={typing || busy}
             aria-label={listening ? "Stop listening" : "Start listening"}
           >
-            {listening ? <Square size={19} /> : <Mic size={21} />}
+            {listening ? <Square size={19} /> : <Mic size={19} />}
           </button>
 
           {/* Send Button */}
@@ -540,8 +642,8 @@ export default function ChatBox({
           <button
             type="submit"
             className="send-btn"
-            disabled={!input.trim() || typing || listening || busy}
             aria-label="Send message"
+            disabled={!input.trim() || typing || listening || busy}
           >
             {typing ? (
               <LoaderCircle size={21} className="spinner" />
