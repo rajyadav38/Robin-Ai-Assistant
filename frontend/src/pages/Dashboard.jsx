@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 import ChatBox from "../components/ChatBox";
-
+import MemoryPanel from "../components/MemoryPanel";
 // =========================================
 // API CONFIGURATION
 // =========================================
@@ -462,7 +462,7 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
-
+        <MemoryPanel request={request} disabled={locked || !profile} />
         {/* User Profile */}
 
         <div className="sidebar-bottom">

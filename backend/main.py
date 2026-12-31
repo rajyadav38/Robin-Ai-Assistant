@@ -764,13 +764,204 @@ def delete_chat(chat_id: int, request: Request):
         "id": chat_id
     }
 
+# =========================================
+# LONG-TERM MEMORY MODEL
+# =========================================
 
+class UserMemory(BaseModel):
+
+    preferred_name: str = Field(
+        default="",
+        max_length=100
+    )
+
+    profession: str = Field(
+        default="",
+        max_length=150
+    )
+
+    programming_language: str = Field(
+        default="",
+        max_length=100
+    )
+
+    response_language: str = Field(
+        default="",
+        max_length=100
+    )
+
+    interests: str = Field(
+        default="",
+        max_length=500
+    )
+
+    response_style: str = Field(
+        default="",
+        max_length=100
+    )
+
+    additional_info: str = Field(
+        default="",
+        max_length=1000
+    )
+
+    @field_validator("*")
+    @classmethod
+    def clean_memory(cls, value):
+
+        return value.strip()
+
+
+# =========================================
+# FETCH USER MEMORY FROM MYSQL
+# =========================================
+
+def get_user_memory(cur, user_id):
+
+    cur.execute(
+        """
+        SELECT
+            preferred_name,
+            profession,
+            programming_language,
+            response_language,
+            interests,
+            response_style,
+            additional_info
+
+        FROM robin_memory
+
+        WHERE user_id = %s
+        """,
+        (user_id,),
+    )
+
+    memory = cur.fetchone()
+
+    if not memory:
+
+        return UserMemory().model_dump()
+
+    return {
+        key: value or ""
+        for key, value in memory.items()
+    }
+
+
+# =========================================
+# GET SAVED MEMORY
+# =========================================
+
+@app.get("/memory")
+def get_memory(request: Request):
+
+    with authenticated(request) as (cur, user):
+
+        memory = get_user_memory(
+            cur,
+            user["id"],
+        )
+
+        return {
+            "memory": memory
+        }
+
+
+# =========================================
+# SAVE OR UPDATE MEMORY
+# =========================================
+
+@app.post("/memory")
+def save_memory(
+    data: UserMemory,
+    request: Request,
+):
+
+    with authenticated(request) as (cur, user):
+
+        values = (
+            data.preferred_name,
+            data.profession,
+            data.programming_language,
+            data.response_language,
+            data.interests,
+            data.response_style,
+            data.additional_info,
+        )
+
+        cur.execute(
+            """
+            INSERT INTO robin_memory (
+                user_id,
+                preferred_name,
+                profession,
+                programming_language,
+                response_language,
+                interests,
+                response_style,
+                additional_info
+            )
+
+            VALUES (
+                %s, %s, %s, %s,
+                %s, %s, %s, %s
+            )
+
+            ON DUPLICATE KEY UPDATE
+
+                preferred_name = %s,
+
+                profession = %s,
+
+                programming_language = %s,
+
+                response_language = %s,
+
+                interests = %s,
+
+                response_style = %s,
+
+                additional_info = %s
+            """,
+            (user["id"],) + values + values,
+        )
+
+    return {
+        "message": "Memory saved successfully",
+        "memory": data.model_dump(),
+    }
+
+
+# =========================================
+# DELETE ALL SAVED MEMORY
+# =========================================
+
+@app.delete("/memory")
+def delete_memory(request: Request):
+
+    with authenticated(request) as (cur, user):
+
+        cur.execute(
+            """
+            DELETE FROM robin_memory
+
+            WHERE user_id = %s
+            """,
+            (user["id"],),
+        )
+
+    return {
+        "message": "Memory cleared successfully"
+    }
 # =========================================
 # AI CHAT ENDPOINT
 # =========================================
 
 @app.post("/chat")
-def send_message(message: Message, request: Request):
+def send_message(
+    message: Message,
+    request: Request,
+):
 
     message.text = message.text.strip()
 
@@ -781,9 +972,24 @@ def send_message(message: Message, request: Request):
             "Type a message first."
         )
 
+
+    # =====================================
+    # VERIFY USER AND LOAD MEMORY
+    # =====================================
+
     with authenticated(request) as (cur, user):
 
         turns = []
+
+        # Load long-term memory
+
+        memory = get_user_memory(
+            cur,
+            user["id"],
+        )
+
+
+        # Load current conversation history
 
         if message.chat_id is not None:
 
@@ -798,12 +1004,18 @@ def send_message(message: Message, request: Request):
                 message.chat_id,
             )
 
+
+        # Prevent conflicting updates
+
         check_version(
             message.last_turn_id,
             turns[-1]["id"] if turns else None,
         )
 
-    # Generate AI response after releasing MySQL connection
+
+    # =====================================
+    # GENERATE PERSONALIZED RESPONSE
+    # =====================================
 
     try:
 
@@ -811,6 +1023,7 @@ def send_message(message: Message, request: Request):
             message.text,
             turns,
             message.utc_offset,
+            memory,
         )
 
     except Exception:
@@ -820,7 +1033,10 @@ def send_message(message: Message, request: Request):
             "Robin couldn't answer. Your message wasn't saved."
         ) from None
 
-    # Save the completed conversation
+
+    # =====================================
+    # SAVE CONVERSATION
+    # =====================================
 
     return save_turn(
         request,

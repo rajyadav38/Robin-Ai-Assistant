@@ -1,0 +1,471 @@
+/* =========================================
+   SIDEBAR MEMORY BUTTON
+========================================= */
+
+.memory-open-btn {
+  width: 100%;
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  padding: 13px;
+
+  margin: 12px 0;
+
+  color: #b9afef;
+
+  font-size: 14px;
+
+  background: transparent;
+
+  border: 1px solid transparent;
+
+  border-radius: 11px;
+
+  transition: all 0.2s ease;
+}
+
+.memory-open-btn:hover {
+  background: #a394ff12;
+  border-color: #a394ff30;
+  color: #d8d0ff;
+}
+
+/* =========================================
+   MEMORY DIALOG
+========================================= */
+
+.memory-dialog {
+  position: fixed;
+
+  inset: 0;
+
+  margin: auto;
+
+  width: min(560px, 92vw);
+
+  max-height: 88dvh;
+
+  padding: 0;
+
+  background: #12131d;
+
+  color: #f4f4fa;
+
+  border: 1px solid #343548;
+
+  border-radius: 22px;
+
+  overflow: hidden;
+
+  box-shadow: 0 30px 90px #00000090;
+}
+
+.memory-dialog[open] {
+  display: flex;
+  flex-direction: column;
+
+  animation: memoryAppear 0.25s ease;
+}
+
+.memory-dialog::backdrop {
+  background: #000000a6;
+
+  backdrop-filter: blur(7px);
+}
+
+.memory-dialog form {
+  display: flex;
+  flex-direction: column;
+
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes memoryAppear {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* =========================================
+   HEADER
+========================================= */
+
+.memory-header {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+
+  padding: 24px;
+
+  border-bottom: 1px solid #292b3b;
+
+  flex-shrink: 0;
+}
+
+.memory-heading {
+  display: flex;
+
+  align-items: center;
+
+  gap: 14px;
+}
+
+.memory-icon {
+  width: 46px;
+  height: 46px;
+
+  display: grid;
+
+  place-items: center;
+
+  background: #a394ff18;
+
+  color: #b4a6ff;
+
+  border: 1px solid #a394ff35;
+
+  border-radius: 14px;
+}
+
+.memory-heading h2 {
+  font-size: 20px;
+
+  font-weight: 650;
+
+  letter-spacing: -0.5px;
+}
+
+.memory-heading p {
+  color: #9295ac;
+
+  font-size: 13px;
+
+  margin-top: 4px;
+}
+
+.memory-close {
+  display: grid;
+
+  place-items: center;
+
+  width: 36px;
+  height: 36px;
+
+  border-radius: 10px;
+
+  color: #a2a4bb;
+}
+
+.memory-close:hover {
+  background: #26283a;
+
+  color: white;
+}
+
+/* =========================================
+   BODY
+========================================= */
+
+.memory-body {
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 21px;
+
+  padding: 24px;
+
+  overflow-y: auto;
+
+  min-height: 0;
+}
+
+.memory-description {
+  background: #a394ff0d;
+
+  border: 1px solid #a394ff25;
+
+  border-radius: 12px;
+
+  padding: 14px 16px;
+
+  font-size: 13px;
+
+  line-height: 1.7;
+
+  color: #b9b4d7;
+}
+
+/* =========================================
+   FORM FIELDS
+========================================= */
+
+.memory-field {
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 9px;
+}
+
+.memory-field > span {
+  font-size: 14px;
+
+  font-weight: 500;
+
+  color: #e1e1ef;
+}
+
+.memory-field input,
+.memory-field select,
+.memory-field textarea {
+  width: 100%;
+
+  padding: 14px 15px;
+
+  background: #191a26;
+
+  border: 1px solid #303244;
+
+  border-radius: 12px;
+
+  color: #f1f1fa;
+
+  font-family: inherit;
+
+  font-size: 14px;
+
+  outline: none;
+
+  transition: all 0.2s ease;
+}
+
+.memory-field input:focus,
+.memory-field textarea:focus,
+.memory-field select:focus {
+  border-color: #a394ff;
+
+  box-shadow: 0 0 0 3px #a394ff15;
+}
+
+.memory-field input::placeholder,
+.memory-field textarea::placeholder {
+  color: #798099;
+}
+
+.memory-field textarea {
+  resize: vertical;
+
+  min-height: 90px;
+
+  line-height: 1.6;
+}
+
+.memory-field select {
+  color-scheme: dark;
+
+  cursor: pointer;
+}
+
+.memory-field small {
+  text-align: right;
+
+  color: #8589a3;
+
+  font-size: 12px;
+}
+
+/* =========================================
+   FOOTER
+========================================= */
+
+.memory-footer {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 12px;
+
+  padding: 20px 24px;
+
+  border-top: 1px solid #292b3b;
+
+  flex-shrink: 0;
+}
+
+.memory-save,
+.memory-delete {
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 8px;
+
+  padding: 13px 18px;
+
+  font-size: 14px;
+
+  font-weight: 550;
+
+  border-radius: 11px;
+
+  transition: all 0.2s ease;
+}
+
+.memory-save {
+  background: linear-gradient(135deg, #b9adff, #9683ff);
+
+  color: #17132d;
+}
+
+.memory-save:hover {
+  filter: brightness(1.1);
+
+  transform: translateY(-1px);
+}
+
+.memory-delete {
+  background: #ff627410;
+
+  border: 1px solid #ff627435;
+
+  color: #ff91a3;
+}
+
+.memory-delete:hover {
+  background: #ff627425;
+}
+
+.memory-dialog button:disabled,
+.memory-dialog input:disabled,
+.memory-dialog textarea:disabled,
+.memory-dialog select:disabled,
+.memory-open-btn:disabled {
+  opacity: 0.55;
+
+  cursor: not-allowed;
+}
+
+/* =========================================
+   LOADING AND MESSAGES
+========================================= */
+
+.memory-loading {
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 12px;
+
+  min-height: 260px;
+
+  color: #b7a9ff;
+
+  font-size: 14px;
+}
+
+.memory-success,
+.memory-error {
+  display: flex;
+
+  align-items: center;
+
+  gap: 10px;
+
+  padding: 13px 15px;
+
+  border-radius: 10px;
+
+  font-size: 13px;
+
+  line-height: 1.5;
+}
+
+.memory-success {
+  color: #7de4b1;
+
+  background: #38d99612;
+
+  border: 1px solid #38d99630;
+}
+
+.memory-error {
+  color: #ff91a3;
+
+  background: #ff627412;
+
+  border: 1px solid #ff627430;
+}
+
+.memory-success svg,
+.memory-error svg {
+  flex-shrink: 0;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 600px) {
+  .memory-dialog {
+    width: 94vw;
+
+    max-height: 90dvh;
+
+    border-radius: 17px;
+  }
+
+  .memory-header {
+    padding: 18px;
+  }
+
+  .memory-heading h2 {
+    font-size: 18px;
+  }
+
+  .memory-body {
+    padding: 18px;
+
+    gap: 17px;
+  }
+
+  .memory-footer {
+    padding: 16px;
+
+    gap: 10px;
+  }
+
+  .memory-save,
+  .memory-delete {
+    flex: 1;
+
+    font-size: 12px;
+
+    padding: 12px 8px;
+  }
+
+  .memory-field input,
+  .memory-field textarea,
+  .memory-field select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-dialog[open] {
+    animation: none;
+  }
+}
