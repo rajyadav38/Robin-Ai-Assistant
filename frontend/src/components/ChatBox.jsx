@@ -369,15 +369,21 @@ export default function ChatBox({
 
       if (!mounted.current) return;
 
-      // Update conversation memory
+      // =========================================
+      // HANDLE NORMAL CHAT AND MEMORY COMMANDS
+      // =========================================
 
-      lastTurn.current = result.turn_id;
+      if (!result.memory_action) {
+        // Update conversation memory
 
-      // Update sidebar
+        lastTurn.current = result.turn_id;
 
-      onReply(result.chat);
+        // Update saved conversations
 
-      // Enable speech for the new response
+        onReply(result.chat);
+      }
+
+      // Enable speech for both types of responses
 
       speakNext.current = true;
 

@@ -2,7 +2,7 @@ import secrets
 
 from contextlib import contextmanager
 from hashlib import sha256
-
+import re
 import bcrypt
 import mysql.connector
 
@@ -953,6 +953,321 @@ def delete_memory(request: Request):
     return {
         "message": "Memory cleared successfully"
     }
+    
+    # =========================================
+# MEMORY COMMAND CONFIGURATION
+# =========================================
+
+MEMORY_FIELDS = {
+
+    "name": "preferred_name",
+
+    "profession": "profession",
+
+    "interests": "interests",
+
+    "programming language": "programming_language",
+
+    "response language": "response_language",
+
+    "response style": "response_style",
+
+    "note": "additional_info",
+
+}
+
+
+# =========================================
+# ALLOWED MEMORY OPTIONS
+# =========================================
+
+CHOICES = {
+
+    "response_language": [
+
+        "English",
+
+        "Hindi",
+
+        "Hinglish",
+
+    ],
+
+    "response_style": [
+
+        "Short and concise",
+
+        "Detailed explanations",
+
+        "Beginner friendly",
+
+        "Professional",
+
+        "Exam oriented",
+
+    ],
+
+}
+
+
+# =========================================
+# MEMORY COMMAND PROCESSOR
+# =========================================
+
+def memory_command(cur, user_id, text):
+
+    # Normalize spaces and punctuation
+
+    command = " ".join(
+        text.split()
+    ).rstrip(".!").strip()
+
+
+    # =====================================
+    # CHECK FOR MEMORY COMMAND
+    # =====================================
+
+    if not re.match(
+        r"^(remember|forget)\b",
+        command,
+        re.I,
+    ):
+
+        return None
+
+
+    # Avoid modifying memory through questions
+
+    if command.endswith("?"):
+
+        return (
+            "No changes made. "
+            "Use Manage memory to check your preferences."
+        )
+
+
+    # =====================================
+    # DETECT SAVE COMMAND
+    # =====================================
+
+    save = re.fullmatch(
+        r"remember (?:that )?my (.+?) (?:is|are) (.+)",
+        command,
+        re.I,
+    )
+
+
+    # =====================================
+    # DETECT FORGET COMMAND
+    # =====================================
+
+    forget = re.fullmatch(
+        r"forget my (.+)",
+        command,
+        re.I,
+    )
+
+
+    # =====================================
+    # DETECT LEARNING COMMAND
+    # =====================================
+
+    learning = re.fullmatch(
+        r"remember (?:that )?I am learning (.+)",
+        command,
+        re.I,
+    )
+
+
+    # =====================================
+    # EXTRACT MEMORY INFORMATION
+    # =====================================
+
+    if learning:
+
+        label = "note"
+
+        value = "I am learning " + learning[1]
+
+
+    elif save:
+
+        label = save[1].lower()
+
+        value = save[2]
+
+
+    elif forget:
+
+        label = forget[1].lower()
+
+        value = ""
+
+
+    else:
+
+        return (
+            "Try saying 'Remember my name is Raj' "
+            "or use Manage memory."
+        )
+
+
+    # =====================================
+    # HANDLE DIFFERENT WORDING
+    # =====================================
+
+    label = re.sub(
+        r"^(?:favou?rite|preferred) ",
+        "",
+        label,
+    )
+
+
+    # Only allow predefined database columns
+
+    field = MEMORY_FIELDS.get(label)
+
+
+    if not field:
+
+        return (
+            "Use Manage memory to view "
+            "or change your saved preferences."
+        )
+
+
+    # =====================================
+    # DELETE PARTICULAR MEMORY
+    # =====================================
+
+    if forget:
+
+        cur.execute(
+            f"""
+            UPDATE robin_memory
+
+            SET {field} = ''
+
+            WHERE user_id = %s
+            """,
+            (user_id,),
+        )
+
+        return (
+            f"Your saved {label} is now empty."
+        )
+
+
+    # =====================================
+    # VALIDATE DROPDOWN PREFERENCES
+    # =====================================
+
+    if field in CHOICES:
+
+        options = CHOICES[field]
+
+        value = next(
+            (
+                option
+                for option in options
+
+                if option.lower() == value.lower()
+            ),
+            None,
+        )
+
+        if not value:
+
+            return (
+                "Choose one of these options — "
+                + ", ".join(options)
+            )
+
+
+    # =====================================
+    # VALIDATE MEMORY LENGTH
+    # =====================================
+
+    try:
+
+        value = getattr(
+            UserMemory(
+                **{field: value}
+            ),
+            field,
+        )
+
+    except ValueError:
+
+        return (
+            "That preference is too long. "
+            "Please shorten it."
+        )
+
+
+    # =====================================
+    # PROTECT EXISTING PERSONAL NOTES
+    # =====================================
+
+    if field == "additional_info":
+
+        cur.execute(
+            """
+            SELECT additional_info
+
+            FROM robin_memory
+
+            WHERE user_id = %s
+
+            FOR UPDATE
+            """,
+            (user_id,),
+        )
+
+        row = cur.fetchone()
+
+        if row and row["additional_info"]:
+
+            return (
+                "You already have a note. "
+                "Edit it in Manage memory "
+                "to keep both details."
+            )
+
+
+    # =====================================
+    # SAVE OR UPDATE PARTICULAR MEMORY
+    # =====================================
+
+    cur.execute(
+        f"""
+        INSERT INTO robin_memory (
+            user_id,
+            {field}
+        )
+
+        VALUES (%s, %s)
+
+        ON DUPLICATE KEY UPDATE
+
+        {field} = %s
+        """,
+        (
+            user_id,
+            value,
+            value,
+        ),
+    )
+
+
+    # =====================================
+    # CONFIRM MEMORY UPDATE
+    # =====================================
+
+    return (
+        f"I saved your {label}. "
+        "You can review it in Manage memory."
+    )
 # =========================================
 # AI CHAT ENDPOINT
 # =========================================
@@ -965,6 +1280,11 @@ def send_message(
 
     message.text = message.text.strip()
 
+
+    # =====================================
+    # VALIDATE MESSAGE
+    # =====================================
+
     if not message.text:
 
         raise HTTPException(
@@ -974,22 +1294,17 @@ def send_message(
 
 
     # =====================================
-    # VERIFY USER AND LOAD MEMORY
+    # VERIFY USER AUTHENTICATION
     # =====================================
 
     with authenticated(request) as (cur, user):
 
         turns = []
 
-        # Load long-term memory
 
-        memory = get_user_memory(
-            cur,
-            user["id"],
-        )
-
-
-        # Load current conversation history
+        # =================================
+        # LOAD CURRENT CHAT HISTORY
+        # =================================
 
         if message.chat_id is not None:
 
@@ -1005,7 +1320,9 @@ def send_message(
             )
 
 
-        # Prevent conflicting updates
+        # =================================
+        # PREVENT CONFLICTING UPDATES
+        # =================================
 
         check_version(
             message.last_turn_id,
@@ -1013,8 +1330,42 @@ def send_message(
         )
 
 
+        # =================================
+        # PROCESS MEMORY COMMANDS
+        # =================================
+
+        reply = memory_command(
+            cur,
+            user["id"],
+            message.text,
+        )
+
+
+        # Memory commands are handled locally
+
+        if reply is not None:
+
+            return {
+
+                "memory_action": True,
+
+                "reply": reply,
+
+            }
+
+
+        # =================================
+        # LOAD LONG-TERM MEMORY
+        # =================================
+
+        memory = get_user_memory(
+            cur,
+            user["id"],
+        )
+
+
     # =====================================
-    # GENERATE PERSONALIZED RESPONSE
+    # GENERATE GEMINI RESPONSE
     # =====================================
 
     try:
@@ -1035,7 +1386,7 @@ def send_message(
 
 
     # =====================================
-    # SAVE CONVERSATION
+    # SAVE NORMAL CONVERSATION
     # =====================================
 
     return save_turn(
