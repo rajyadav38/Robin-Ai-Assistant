@@ -214,6 +214,9 @@ export default function ChatBox({
   const [input, setInput] = useState("");
 
   const [typing, setTyping] = useState(false);
+  const [web, setWeb] = useState(false);
+
+  const [searching, setSearching] = useState(false);
 
   const [listening, setListening] = useState(false);
 
@@ -279,6 +282,19 @@ export default function ChatBox({
     }
 
     const content = latest.current.cloneNode(true);
+    // =========================================
+    // REMOVE WEB SOURCES FROM VOICE RESPONSE
+    // =========================================
+
+    for (const heading of content.querySelectorAll("h3")) {
+      if (heading.textContent.trim() === "Web sources") {
+        while (heading.nextSibling) {
+          heading.nextSibling.remove();
+        }
+
+        heading.remove();
+      }
+    }
 
     // Remove code blocks and tables from speech
 
@@ -320,7 +336,31 @@ export default function ChatBox({
   // =========================================
 
   async function sendMessage(value = input) {
-    const text = value.trim();
+    const original = value.trim();
+
+    // =====================================
+    // DETECT WEB SEARCH COMMANDS
+    // =====================================
+
+    const prefix = /^(?:\/web|search the web for|search online for)(?:\s+|$)/i;
+
+    const useWeb = web || prefix.test(original);
+
+    const text = original.replace(prefix, "").trim();
+
+    // =====================================
+    // VALIDATE WEB SEARCH
+    // =====================================
+
+    if (useWeb && (!text || text.length > 400)) {
+      setError("Enter a web search of 1 to 400 characters.");
+
+      return;
+    }
+
+    // =====================================
+    // PREVENT DUPLICATE REQUESTS
+    // =====================================
 
     if (!mounted.current || busy || sending.current || !text) {
       return;
@@ -332,9 +372,15 @@ export default function ChatBox({
       return;
     }
 
+    // =====================================
+    // UPDATE LOADING STATES
+    // =====================================
+
     sending.current = true;
 
     setBusy(true);
+
+    setSearching(useWeb);
 
     setTyping(true);
 
@@ -344,10 +390,13 @@ export default function ChatBox({
 
     window.speechSynthesis?.cancel();
 
-    // Display user message
+    // =====================================
+    // DISPLAY USER MESSAGE
+    // =====================================
 
     setMessages((list) => [
       ...list,
+
       {
         sender: "user",
         text,
@@ -355,10 +404,14 @@ export default function ChatBox({
     ]);
 
     try {
-      // Send request to FastAPI
+      // ===================================
+      // SEND REQUEST TO FASTAPI
+      // ===================================
 
       const result = await request("/chat", "POST", {
         text,
+
+        web_search: useWeb,
 
         chat_id: chatId,
 
@@ -369,28 +422,35 @@ export default function ChatBox({
 
       if (!mounted.current) return;
 
-      // =========================================
-      // HANDLE NORMAL CHAT AND MEMORY COMMANDS
-      // =========================================
+      // ===================================
+      // RESET WEB SEARCH AFTER SUCCESS
+      // ===================================
+
+      setWeb(false);
+
+      // ===================================
+      // UPDATE CONVERSATION
+      // ===================================
 
       if (!result.memory_action) {
-        // Update conversation memory
-
         lastTurn.current = result.turn_id;
-
-        // Update saved conversations
 
         onReply(result.chat);
       }
 
-      // Enable speech for both types of responses
+      // ===================================
+      // ENABLE VOICE RESPONSE
+      // ===================================
 
       speakNext.current = true;
 
-      // Display Robin's response
+      // ===================================
+      // DISPLAY ROBIN RESPONSE
+      // ===================================
 
       setMessages((list) => [
         ...list,
+
         {
           sender: "bot",
           text: result.reply,
@@ -399,13 +459,13 @@ export default function ChatBox({
     } catch (err) {
       if (!mounted.current) return;
 
-      // Remove failed message
+      // Remove unsuccessful message
 
       setMessages((list) => list.slice(0, -1));
 
-      // Restore input
+      // Restore the original message
 
-      setInput(text);
+      setInput(original);
 
       setError(err.message);
     } finally {
@@ -593,7 +653,7 @@ export default function ChatBox({
                 <span />
                 <span />
                 <span />
-                Robin is thinking...
+                {searching ? "Searching the web..." : "Robin is thinking..."}
               </div>
             </div>
           )}
@@ -605,6 +665,20 @@ export default function ChatBox({
       {/* Chat Input Section */}
 
       <div className="chat-input-section">
+        {/* Web Search Button */}
+
+        <button
+          type="button"
+          aria-pressed={web}
+          className={web ? "voice-toggle enabled" : "voice-toggle"}
+          disabled={busy || listening}
+          onClick={() => setWeb((old) => !old)}
+          style={{
+            marginBottom: 8,
+          }}
+        >
+          {web ? "✓ Web search · next message" : "Web search"}
+        </button>
         {error && (
           <p className="mic-error" role="alert">
             {error}

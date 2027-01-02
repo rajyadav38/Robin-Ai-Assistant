@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from core.ai import ai_response
+from core.web_search import search_web
 from db import get_db
 
 
@@ -437,7 +438,7 @@ class Message(BaseModel):
 
     text: str = Field(
         min_length=1,
-        max_length=8000
+        max_length=8000,
     )
 
     chat_id: int | None = Field(
@@ -457,6 +458,8 @@ class Message(BaseModel):
         ge=-840,
         le=840,
     )
+
+    web_search: bool = False
 
 
 # =========================================
@@ -1269,7 +1272,7 @@ def memory_command(cur, user_id, text):
         "You can review it in Manage memory."
     )
 # =========================================
-# AI CHAT ENDPOINT
+# ROBIN CHAT ENDPOINT
 # =========================================
 
 @app.post("/chat")
@@ -1294,7 +1297,7 @@ def send_message(
 
 
     # =====================================
-    # VERIFY USER AUTHENTICATION
+    # AUTHENTICATE USER
     # =====================================
 
     with authenticated(request) as (cur, user):
@@ -1303,7 +1306,7 @@ def send_message(
 
 
         # =================================
-        # LOAD CURRENT CHAT HISTORY
+        # VERIFY CHAT OWNERSHIP
         # =================================
 
         if message.chat_id is not None:
@@ -1331,36 +1334,66 @@ def send_message(
 
 
         # =================================
-        # PROCESS MEMORY COMMANDS
+        # WEB SEARCH MODE
         # =================================
 
-        reply = memory_command(
-            cur,
-            user["id"],
-            message.text,
-        )
+        if message.web_search:
 
+            # Prevent memory commands from
+            # being sent to the search API
 
-        # Memory commands are handled locally
+            if re.match(
+                r"^(remember|forget)\b",
+                message.text,
+                re.I,
+            ):
 
-        if reply is not None:
-
-            return {
-
-                "memory_action": True,
-
-                "reply": reply,
-
-            }
+                raise HTTPException(
+                    422,
+                    "Turn off web search for memory commands."
+                )
 
 
         # =================================
-        # LOAD LONG-TERM MEMORY
+        # NORMAL AI MODE
         # =================================
 
-        memory = get_user_memory(
-            cur,
-            user["id"],
+        else:
+
+            reply = memory_command(
+                cur,
+                user["id"],
+                message.text,
+            )
+
+
+            if reply is not None:
+
+                return {
+
+                    "memory_action": True,
+
+                    "reply": reply,
+
+                }
+
+
+            # Load personalized memory
+
+            memory = get_user_memory(
+                cur,
+                user["id"],
+            )
+
+
+    # =====================================
+    # EXECUTE WEB SEARCH
+    # =====================================
+
+    if message.web_search:
+
+        reply = search_web(
+            message.text
         )
 
 
@@ -1368,25 +1401,27 @@ def send_message(
     # GENERATE GEMINI RESPONSE
     # =====================================
 
-    try:
+    else:
 
-        reply = ai_response(
-            message.text,
-            turns,
-            message.utc_offset,
-            memory,
-        )
+        try:
 
-    except Exception:
+            reply = ai_response(
+                message.text,
+                turns,
+                message.utc_offset,
+                memory,
+            )
 
-        raise HTTPException(
-            502,
-            "Robin couldn't answer. Your message wasn't saved."
-        ) from None
+        except Exception:
+
+            raise HTTPException(
+                502,
+                "Robin couldn't answer. Your message wasn't saved."
+            ) from None
 
 
     # =====================================
-    # SAVE NORMAL CONVERSATION
+    # SAVE RESPONSE IN MYSQL
     # =====================================
 
     return save_turn(
